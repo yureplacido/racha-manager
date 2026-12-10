@@ -1,53 +1,72 @@
 # Regras de negócio — ciclo de vida das edições
 
-## Edição concreta
+## Edição concreta e recorrência
 
-Uma edição representa uma ocorrência específica. A agenda recorrente gera ocorrências, mas não substitui o registro individual de cada edição.
-
-Cada edição deve registrar data, horário, local, capacidade, estado e snapshot das condições relevantes para inscrições e pagamentos.
-
-## Estados candidatos
-
-- `DRAFT`: ainda não publicada.
-- `OPEN`: inscrições abertas.
-- `FULL`: capacidades preenchidas; fila pode continuar aberta conforme configuração.
-- `CLOSED`: inscrições encerradas pelo administrador ou por regra.
-- `CANCELLED`: edição cancelada.
-- `COMPLETED`: edição concluída.
-
-Reagendamento não precisa ser um estado operacional permanente separado. Deve ser registrado como evento de alteração, mantendo o estado atual coerente.
-
-## Mudança de local
-
-- Pode ocorrer sem alterar data e horário.
-- Deve registrar local anterior, novo local, ator, motivo e timestamp.
-- Participantes devem ser notificados.
-- A decisão de exigir reconfirmação após mudança de local está pendente.
-- Inscrições e pagamentos devem ser preservados, salvo decisão explícita em contrário.
-
-## Reagendamento
-
-- Deve preservar histórico da data/horário anterior e novo.
-- Deve registrar motivo, ator e momento da alteração.
-- Deve notificar participantes e responsáveis.
-- Reagendamento não reinicia automaticamente prazos de pagamento já iniciados.
-- A política de reconfirmação dos participantes está pendente.
-- Participante que não puder comparecer na nova data deve poder liberar sua vaga, conforme política aprovada.
-
-## Cancelamento
-
-- Encerra novas inscrições e impede promoção da fila.
-- Inscrições e pagamentos não devem ser apagados.
-- Deve registrar motivo, ator e timestamp.
-- Política de crédito/reembolso para pagamentos já realizados está pendente.
-- O encerramento financeiro deve ser rastreável.
+- Cada edição representa uma ocorrência independente, com data, horário, local, capacidades e snapshot das regras financeiras/operacionais.
+- Grupo configura dias, horários e recorrência.
+- Sistema gera automaticamente as ocorrências dos próximos 30 dias e mantém a janela móvel atualizada por rotina idempotente.
+- Grupo piloto configura segunda e sexta.
+- Administrador pode editar ou cancelar uma ocorrência sem alterar a regra recorrente ou outras edições.
+- Exceções incluem feriados, indisponibilidade do local, horário especial e cancelamento.
 
 ## Locais
 
-A necessidade indicada é suportar o local habitual do grupo e ocasiões em que outro espaço é alugado. A decisão recomendada é permitir múltiplos locais cadastrados por grupo e também um local avulso em uma edição, mas isso precisa ser confirmado.
+- Grupo pode cadastrar múltiplos locais.
+- Um local pode ser definido como padrão.
+- Novas edições recebem automaticamente o local padrão.
+- Administrador pode selecionar outro local já cadastrado.
+- Alterar o local padrão não altera edições existentes.
+- No MVP, edição seleciona um local cadastrado; local avulso não faz parte da decisão aprovada.
+- Mudança de local em edição existente preserva inscrições e pagamentos e gera notificação.
 
-## Agenda e disponibilidade
+## Estados candidatos
 
-- Regras recorrentes iniciais do grupo piloto: segunda e sexta.
-- Deve ser possível criar exceções por feriados, indisponibilidade do local, horário especial e cancelamento.
-- Um calendário de disponibilidade do local pode ser considerado, sem integração externa no MVP.
+- DRAFT: ainda não publicada.
+- OPEN: inscrições abertas.
+- FULL: capacidade ocupada; fila pode continuar ativa.
+- CLOSED: inscrições encerradas.
+- CANCELLED: edição cancelada.
+- COMPLETED: edição concluída.
+
+Reagendamento é evento auditável, não precisa ser estado operacional permanente.
+
+## Reagendamento
+
+- Registrar data/horário anterior e novo, motivo, ator e timestamp.
+- Preservar automaticamente todas as inscrições e pagamentos.
+- Não exigir reconfirmação dos participantes.
+- Participante que não puder comparecer à nova data pode cancelar conforme política individual do grupo.
+- Notificar todos os participantes.
+- Reagendamento não reinicia prazo de pagamento/reserva já iniciado.
+
+## Check-in e ausência
+
+- Check-in obrigatório para LINE e GOALKEEPER.
+- LINE precisa ter pagamento confirmado; GOALKEEPER precisa apenas de inscrição confirmada.
+- Janela padrão do piloto abre 2 horas antes e fecha no horário de início.
+- Janela e política de ausência são configuráveis por grupo.
+- Grupo define se ausência sem check-in será registrada automaticamente e se a vaga será liberada.
+- Check-in administrativo tardio pode ser permitido por exceção, sempre com auditoria.
+
+## Cancelamento da edição
+
+- Impede novas inscrições e promoções da fila.
+- Preserva inscrições, pagamentos e histórico.
+- Notifica participantes.
+- Participantes com pagamento confirmado escolhem crédito ou reembolso dentro de prazo configurável.
+- Ausência de escolha até o prazo converte o valor em crédito automaticamente.
+- O prazo e a operação de conversão devem ser idempotentes.
+- Reembolso pode exigir processamento externo/manual no MVP e registro do resultado.
+
+## Cancelamento individual
+
+Política padrão do grupo piloto:
+- Permitido até 12 horas antes do início.
+- Vaga liberada imediatamente.
+- Se outro participante ocupar a vaga, o participante que cancelou recebe crédito integral.
+- Se a vaga não for preenchida, não há crédito automático.
+- Exceções administrativas exigem motivo, ator e auditoria.
+
+## Auditoria e notificações
+
+Toda alteração de data, horário, local, estado, capacidade ou política deve registrar ator, timestamp, motivo e valores anteriores/novos quando aplicável. Participantes afetados recebem notificação interna e email.
