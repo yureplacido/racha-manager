@@ -1,0 +1,35 @@
+schema: spec-driven
+
+context: |
+  Projeto: Racha Manager, plataforma multi-tenant para gestão de grupos e edições de futebol recreativo.
+  Escreva os artefatos OpenSpec em português do Brasil. Use inglês para identificadores técnicos, nomes de tipos, APIs e código.
+  O produto deve ser genérico e multi-tenant. Não transforme regras do grupo piloto em regras universais; represente-as como configuração ou exemplo.
+  Stack confirmada: TypeScript no frontend e backend; Supabase como plataforma de dados e serviços.
+  O framework do backend/frontend e a organização física dos projetos ainda não foram decididos. Não os presuma.
+  Segurança, autorização no servidor, isolamento multi-tenant, integridade transacional e auditoria são requisitos arquiteturais centrais.
+  Dinheiro deve usar representação decimal exata ou centavos inteiros, nunca ponto flutuante.
+  Regras de negócio não confirmadas devem ser explicitadas como perguntas ou decisões pendentes, nunca resolvidas por suposição.
+
+rules:
+  proposal:
+    - Declare explicitamente o problema, objetivos, não objetivos e impacto para participantes e administradores.
+    - Liste decisões de produto ainda necessárias; não invente políticas para lacunas.
+  specs:
+    - Escreva cenários verificáveis em linguagem clara, incluindo fluxos alternativos e falhas relevantes.
+    - Considere autorização e isolamento entre tenants nos requisitos que envolvam dados de grupos.
+  design:
+    - Considere concorrência, transações, idempotência, segurança, observabilidade e migração de dados quando aplicável.
+  tasks:
+    - Divida o trabalho em tarefas pequenas, ordenadas por dependência e com critérios de conclusão verificáveis.
+    - Inclua testes automatizados para regras de domínio, autorização, isolamento multi-tenant e concorrência quando aplicável.
+
+operations:
+  apply:
+    guidance:
+      - Leia as specs e o design antes de alterar código.
+      - Não implemente decisões de negócio que estejam marcadas como pendentes.
+      - Execute os testes relevantes e reporte exatamente o que foi executado e seus resultados.
+  archive:
+    guidance:
+      - Confirme que as specs de referência refletem o comportamento entregue.
+      - Registre limitações conhecidas e decisões adiadas antes de arquivar.
