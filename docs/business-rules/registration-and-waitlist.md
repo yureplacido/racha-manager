@@ -1,61 +1,80 @@
-# Regras de negócio — inscrições e fila de espera
+# Regras de negócio — inscrições, comprovantes e fila
 
-## Conceitos
+## Categorias e capacidade
 
-- Capacidade deve ser configurável por edição e, quando necessário, por papel de participação.
-- Papéis iniciais: `LINE` (jogador de linha) e `GOALKEEPER` (goleiro).
-- A preferência habitual do membro não determina obrigatoriamente seu papel em toda edição.
-- Inscrição, reserva temporária, pagamento e confirmação são conceitos distintos.
+- Cada edição configura capacidade independente para LINE e GOALKEEPER.
+- Configuração inicial do piloto: 10 LINE e até 4 GOALKEEPER.
+- Papel é definido por inscrição/edição, nunca como atributo global obrigatório.
+- Capacidades e limites são configuráveis por grupo/edição.
 
-## Fluxo de inscrição
+## Inscrição LINE e reserva
 
-1. Participante escolhe uma edição e o papel pretendido.
-2. Backend valida elegibilidade, janela de inscrição, capacidade e existência de outra inscrição incompatível.
-3. Se houver vaga, cria reserva temporária com prazo.
-4. Participante informa pagamento e pode anexar comprovante.
-5. No MVP, administrador valida manualmente o pagamento.
-6. Após validação, inscrição é confirmada; rejeição deve informar motivo e liberar ou manter a vaga conforme regra explícita.
+1. Participante solicita inscrição em uma edição aberta.
+2. Backend valida elegibilidade, capacidade, duplicidade e janela de inscrição.
+3. Havendo vaga, cria reserva temporária de 30 minutos (configurável) e pagamento PENDING.
+4. Sistema apresenta a chave Pix estática e os dados configurados pelo grupo.
+5. Participante realiza o Pix fora da plataforma e envia PDF ou imagem do comprovante.
+6. Envio dentro dos 30 minutos altera pagamento para UNDER_REVIEW e inscrição para PAYMENT_UNDER_REVIEW.
+7. A vaga permanece reservada enquanto a análise administrativa estiver pendente.
+8. Se nenhum comprovante for enviado no prazo inicial, reserva e inscrição expiram e a vaga pode ser promovida para a fila.
 
-## Reserva temporária
+O timestamp oficial do primeiro envio é gerado pelo backend/banco. Não aceitar timestamp fornecido pelo navegador ou aplicativo.
 
-- Prazo inicial discutido para o grupo piloto: 30 minutos.
-- O prazo deve ser configuração do grupo/edição, não constante global hard-coded.
-- Se o prazo expirar sem evidência de pagamento enviada, a reserva pode ser liberada.
-- Se comprovante for enviado dentro do prazo, a inscrição permanece sob análise e não deve expirar automaticamente enquanto aguarda decisão administrativa.
-- Comprovante é evidência, não confirmação de liquidação.
-- A expiração deve ser executada de forma confiável e idempotente.
+## Revisão de comprovante
+
+- Envio de comprovante é evidência, não confirmação de liquidação.
+- Cada comprovante é armazenado como uma tentativa imutável, sem sobrescrever arquivos anteriores.
+- O administrador aprova ou rejeita com ator e timestamp.
+- Rejeição exige motivo e abre prazo de 30 minutos para novo envio.
+- São permitidos no máximo 3 envios totais por inscrição: envio inicial + até 2 correções.
+- Cada rejeição antes do limite abre uma nova janela de 30 minutos.
+- Se o terceiro comprovante for rejeitado, ou se o prazo de correção expirar, a inscrição é encerrada e a vaga liberada.
+- Se aprovado, pagamento passa para PAID e inscrição para CONFIRMED.
+- A ordem de prioridade entre comprovantes sob análise é definida pelo primeiro proof_submitted_at válido, não pela ordem de aprovação.
+- Uma aprovação tardia não deve prejudicar participante que enviou comprovante no prazo. O sistema deve manter a reserva até a decisão administrativa.
+- Uma aprovação/rejeição repetida deve ser idempotente; decisões concorrentes devem ser impedidas por controle transacional.
+
+## Goleiros
+
+- Inscrição GOALKEEPER é confirmada automaticamente se houver vaga.
+- Goleiro não paga pela inscrição.
+- Capacidade de goleiros é independente e configurável; piloto inicia com 4.
+- Goleiros também precisam realizar check-in obrigatório.
+- Goleiro pode ser promovido automaticamente da fila própria, sem etapa de pagamento.
 
 ## Fila de espera
 
-- Filas são separadas por papel/categoria quando capacidades forem independentes.
-- A ordem padrão proposta é cronológica, com timestamp de entrada e desempate determinístico.
-- Quando surgir vaga, o sistema oferece a vaga ao próximo elegível.
-- Oferta deve ter prazo configurável; sugestão inicial para o piloto: 30 minutos.
-- Se a oferta expirar ou for recusada, o sistema tenta o próximo elegível.
-- Não exigir pagamento antes de oferecer a vaga.
-- Promoção deve ser atômica para evitar que duas pessoas recebam a mesma vaga.
+- Filas LINE e GOALKEEPER são independentes e FIFO por created_at/sequence gerado no servidor, com desempate determinístico.
+- Quando vaga LINE é liberada, sistema promove automaticamente o primeiro elegível e inicia reserva de 30 minutos para pagamento/comprovante.
+- Quando vaga GOALKEEPER é liberada, sistema promove e confirma automaticamente o primeiro elegível.
+- Participante promovido recebe notificação interna e email.
+- Se reserva LINE expirar ou não houver comprovante, a vaga é oferecida ao próximo.
+- Promoção, reserva e consumo da vaga devem ocorrer em transação/lock que impeça dupla alocação.
+- Administrador pode intervir somente com permissão e trilha de auditoria; intervenção não deve apagar a ordem original.
 
-## Estados candidatos
+## Check-in e ausência
 
-Estados candidatos de inscrição:
-`PENDING_PAYMENT`, `PAYMENT_UNDER_REVIEW`, `CONFIRMED`, `WAITLISTED`, `OFFERED`, `EXPIRED`, `CANCELLED`, `REJECTED`.
+- Check-in é obrigatório para ambas as categorias.
+- LINE só pode fazer check-in com pagamento PAID e inscrição CONFIRMED.
+- GOALKEEPER pode fazer check-in com inscrição CONFIRMED, sem pagamento.
+- Janela padrão do piloto: abre 2 horas antes do início e fecha no início. O grupo pode configurar a janela.
+- Grupo configura o que ocorre com quem não fizer check-in: registrar ausência automaticamente e liberar ou não a vaga.
+- Check-in manual por administrador exige ator e auditoria.
 
-A máquina de estados e as transições autorizadas precisam ser especificadas em OpenSpec antes da implementação.
+## Cancelamento individual
 
-## Grupo piloto — exemplo de configuração
+Política padrão do piloto:
+- Participante pode cancelar até 12 horas antes do início.
+- Vaga é liberada imediatamente e a fila é processada.
+- Se outro participante ocupar a vaga, o cancelado recebe crédito integral.
+- Se ninguém ocupar a vaga, não há crédito automático.
+- Administrador pode conceder exceção com justificativa e auditoria.
 
-- Encontros recorrentes às segundas e sextas.
-- Capacidade: 10 jogadores de linha e 2 goleiros.
-- Jogador de linha com colete próprio: R$ 12,00.
-- Jogador de linha sem colete próprio: R$ 13,00; diferença de R$ 1,00 destinada a ajudar na lavagem dos coletes coletivos.
-- Goleiros recebem R$ 20,00 por edição, pagos com recursos do caixa.
+A política é configurável por grupo. Cancelamento não apaga pagamento nem lançamento financeiro original.
 
-Esses valores e capacidades são apenas a configuração inicial do grupo piloto, não defaults universais do SaaS.
+## Configuração do grupo piloto
 
-## Decisões pendentes
-
-- A confirmação da inscrição de goleiro será automática ou dependerá de aprovação administrativa?
-- Ao rejeitar comprovante, a vaga é liberada imediatamente ou há prazo para correção?
-- Qual política de prioridade se houver empate ou intervenção administrativa?
-- A fila é estritamente FIFO ou pode haver prioridade configurável?
-- Qual a política para participantes que já estão confirmados quando a edição é reagendada?
+- Segunda e sexta.
+- 10 vagas LINE e 4 GOALKEEPER.
+- LINE com colete: R$ 12,00; sem colete: R$ 13,00.
+- Goleiro recebe R$ 20,00 por edição, pago pelo caixa.
