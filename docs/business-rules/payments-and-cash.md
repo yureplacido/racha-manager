@@ -2,58 +2,82 @@
 
 ## Princípios
 
-- Valor devido, pagamento informado, pagamento validado e lançamento de caixa são estados/conceitos diferentes.
-- Upload de comprovante não confirma recebimento.
-- Valores monetários são armazenados em centavos inteiros ou tipo decimal exato.
-- Lançamentos financeiros confirmados são imutáveis.
-- Correções são feitas por transações compensatórias, preservando auditoria.
+- Valor devido, comprovante enviado, revisão administrativa, pagamento confirmado e lançamento de caixa são conceitos distintos.
+- Upload de comprovante nunca confirma pagamento automaticamente.
+- Valores são armazenados em centavos inteiros ou decimal exato.
+- Ledger é append-only: correções são lançamentos compensatórios.
+- O domínio não deve depender do provedor ou do canal usado para confirmar pagamento.
 
-## MVP — conferência manual
+## MVP — Pix estático e confirmação manual
 
-1. Sistema apresenta valor devido para a inscrição.
-2. Participante registra pagamento e, opcionalmente/obrigatoriamente conforme configuração, envia comprovante.
-3. Administrador confere a transação fora do sistema bancário e aprova ou rejeita.
-4. Aprovação registra a confirmação e gera o lançamento correspondente no caixa, de forma transacional/idempotente.
-5. Rejeição registra ator, timestamp e motivo; o fluxo de correção ou liberação da vaga será definido.
+1. Cada grupo configura sua chave Pix estática, tipo da chave, titular, instruções e, opcionalmente, QR Code estático.
+2. O participante recebe os dados de pagamento referentes à sua inscrição.
+3. Realiza o Pix fora da plataforma e envia comprovante PDF ou imagem.
+4. Backend valida formato/tamanho, armazena o arquivo em bucket privado e registra timestamp do servidor.
+5. Envio dentro do prazo de reserva muda Payment para UNDER_REVIEW; a inscrição permanece reservada.
+6. Administrador autorizado aprova ou rejeita, informando motivo quando rejeitar.
+7. Aprovação invoca o caso de uso único ConfirmPayment, que atualiza pagamento, inscrição e ledger de forma transacional/idempotente.
+8. Rejeição abre até 30 minutos para correção, respeitando limite de 3 comprovantes totais por inscrição.
 
-## Grupo piloto — exemplo
+A chave Pix é informação de recebimento do grupo. O MVP não movimenta valores por uma conta central da plataforma.
 
-- Jogador de linha com colete próprio paga R$ 12,00.
-- Jogador de linha sem colete próprio paga R$ 13,00.
-- O adicional de R$ 1,00 contribui para a lavagem dos coletes coletivos.
-- Goleiros recebem R$ 20,00 por edição, pagos com recursos do caixa.
-- O caixa também financia bolas, cartões, apitos e outros insumos.
+## Abstração para integração futura
 
-O sistema deve registrar a finalidade do adicional e permitir rastreabilidade. A política contábil exata de segregação/reserva desse R$ 1,00 ainda não foi decidida.
+- Definir porta/interface PaymentProvider e implementação inicial ManualPixProvider.
+- ConfirmPayment é independente do adaptador e da origem do evento.
+- Futuro adaptador Pix dinâmico (por exemplo, Efí ou Asaas) cria cobrança individual e recebe webhook.
+- A troca do provedor deve ocorrer por configuração do grupo/ambiente, sem alterar o fluxo de Registration, o ledger ou as notificações.
+- Persistir provider, external_payment_id e referência de cobrança quando aplicável.
+- Webhook deve validar autenticidade, escopo/tenant e valor/moeda, e processar provider + event_id idempotentemente.
+- Não confiar em redirect ou estado informado pelo frontend.
+- Tratar webhooks duplicados, fora de ordem e atrasados; consultar provedor/reconciliar antes de liberar reserva se houver dúvida sobre pagamento efetuado dentro do prazo.
+- Usar outbox para efeitos externos após commit.
 
-## Tipos de lançamento candidatos
+## Estados conceituais
 
-- `PLAYER_PAYMENT`
-- `GOALKEEPER_PAYOUT`
-- `EXPENSE`
-- `REFUND`
-- `CREDIT`
-- `ADJUSTMENT`
+Payment:
+- PENDING: cobrança/valor aguardando pagamento.
+- PROOF_SUBMITTED ou UNDER_REVIEW: comprovante recebido e aguardando análise.
+- PAID: recebimento confirmado.
+- REJECTED: comprovante rejeitado; pagamento ainda não confirmado e pode haver correção.
+- EXPIRED: prazo de pagamento/correção encerrado.
+- CANCELLED: obrigação cancelada.
+- REFUNDED: valor devolvido.
 
-O catálogo final e as regras de saldo serão definidos na especificação financeira.
+A implementação pode separar estado da cobrança e estado de revisão em campos/entidades distintos para evitar ambiguidades.
 
-## Cancelamentos e reembolsos
+Registration:
+- PENDING_PAYMENT
+- PAYMENT_UNDER_REVIEW
+- CONFIRMED
+- WAITLISTED
+- EXPIRED
+- CANCELLED
 
-A política de pagamento já realizado quando uma edição é cancelada está pendente. O sistema deve suportar rastreabilidade para crédito, reembolso ou decisão administrativa, mas não escolher automaticamente uma política antes de aprovação do produto.
+GOALKEEPER não cria cobrança de inscrição.
 
-## Pix automático — evolução futura
+## Caixa e grupo piloto
 
-- Criar cobrança no provedor.
-- Persistir referência externa e estado.
-- Validar autenticidade de webhooks.
-- Garantir idempotência por `provider + event_id`.
-- Tratar eventos duplicados, fora de ordem e atrasados.
-- Não confiar exclusivamente no redirect do navegador.
-- Reconciliar estado local com o provedor.
-- Usar outbox para efeitos externos que precisem ser publicados após commit.
+- LINE com colete próprio paga R$ 12,00.
+- LINE sem colete próprio paga R$ 13,00; adicional de R$ 1,00 ajuda a custear lavagem de coletes coletivos.
+- Goleiro recebe R$ 20,00 por edição, pagos com recursos do caixa.
+- Caixa financia bolas, cartões, apitos e outros insumos.
+- Categorias de lançamento incluem PLAYER_PAYMENT, GOALKEEPER_PAYOUT, EXPENSE, REFUND, CREDIT e ADJUSTMENT.
+- A aprovação de pagamento gera lançamento de entrada uma única vez.
+- Crédito e reembolso são operações rastreáveis; nunca apagar o pagamento original.
 
-## Acesso
+## Cancelamento de edição com pagamento realizado
 
-- Participante consulta apenas suas cobranças e pagamentos, além de informações públicas do grupo/edição.
-- Administradores financeiros autorizados consultam movimentações do grupo.
-- Alterações manuais precisam registrar autor, data, motivo e referência.
+- Participante escolhe entre reembolso e crédito dentro de prazo configurável pelo grupo.
+- Se não escolher até o fim do prazo, o valor é convertido automaticamente em crédito.
+- A conversão automática deve ser idempotente.
+- Reembolso exige operação rastreável; no MVP pode ser executado fora do sistema e marcado pelo administrador.
+- Crédito fica disponível para inscrição futura no mesmo grupo, sujeito às regras do grupo.
+- A política de cancelamento integral da edição é distinta da política de cancelamento individual.
+
+## Acesso e segurança
+
+- Participante consulta suas cobranças, comprovantes e créditos.
+- Administradores financeiros autorizados consultam e revisam pagamentos do grupo.
+- Comprovantes ficam em Storage privado; acesso por autorização e URLs assinadas de curta duração.
+- Nunca registrar conteúdo de comprovantes, tokens ou segredos em logs.
