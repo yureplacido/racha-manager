@@ -1,38 +1,40 @@
 # Racha Manager
 
-Plataforma multi-tenant para organizar rachas de futebol: grupos, edições, inscrições, vagas, fila de espera, pagamentos e caixa.
+Plataforma multi-tenant para organizar rachas de futebol: grupos, edições, inscrições, vagas, fila de espera, pagamentos, check-in, notificações e caixa.
 
-> **Status:** descoberta e documentação inicial. Regras ainda em aberto estão identificadas como decisões pendentes; não devem ser tratadas como requisitos fechados.
+> **Status:** descoberta e especificação do MVP consolidadas. A implementação de aplicação ainda não começou; decisões de produto aprovadas estão registradas em `docs/` e `openspec/specs/`.
 
 ## Objetivos do produto
 
-- Permitir que cada grupo configure sua própria operação, agenda, capacidade, valores e regras.
+- Permitir que cada grupo configure sua operação, agenda, capacidade, valores e regras.
 - Gerenciar inscrições com controle concorrente de vagas e fila de espera.
 - Dar transparência ao processo de pagamento e à movimentação do caixa.
 - Reduzir o trabalho manual de administradores e a dependência de listas no WhatsApp.
 - Preservar histórico de edições, pagamentos, cancelamentos e alterações.
 
-## Escopo inicial (MVP)
+## Escopo do MVP
 
 1. Identidade e perfil de participante.
 2. Grupos, membros e permissões.
-3. Cadastro e publicação de edições.
-4. Inscrição, reserva temporária, confirmação administrativa e fila de espera.
-5. Registro manual de pagamentos e comprovantes.
-6. Caixa básico com lançamentos auditáveis.
-7. Notificações essenciais e histórico de alterações.
+3. Locais múltiplos, local padrão e geração recorrente de edições para os próximos 30 dias.
+4. Inscrições LINE/GOALKEEPER, reserva temporária, comprovantes e fila automática.
+5. Pix estático por grupo e confirmação manual de pagamentos.
+6. Check-in obrigatório e política de ausência configurável.
+7. Caixa com lançamentos auditáveis, créditos e reembolsos registrados.
+8. Notificações internas e por email.
+9. Reagendamento, cancelamento e histórico de alterações.
 
-Integração Pix automática, conciliação bancária e automações avançadas ficam fora do primeiro corte, salvo decisão posterior.
+Integração Pix dinâmica, webhook e conciliação automática ficam para evolução posterior. O domínio de pagamento já deve estar preparado para essa substituição por meio de adaptador.
 
 ## Arquitetura inicial
 
 - TypeScript no frontend e backend.
 - Supabase como plataforma de dados e serviços gerenciados (PostgreSQL, Auth, Storage e Realtime quando aplicável).
 - API de domínio dedicada para operações transacionais e regras de negócio.
-- Projetos de frontend e backend com limites explícitos; a organização física dos projetos será definida em uma decisão arquitetural.
+- Projetos de frontend e backend separados.
 - OpenSpec para Spec-Driven Development (SDD).
 
-O framework da API, o framework web e as ferramentas de monorepo/build ainda não estão decididos. Não os assuma durante a implementação.
+Frameworks, hospedagem, organização física, CI e estratégia de deploy ainda precisam de ADRs próprios. Não os presuma durante a implementação.
 
 ## Documentação
 
@@ -63,7 +65,7 @@ Consulte [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Princípios
 
 - Multi-tenancy desde o desenho inicial.
-- Regras configuráveis por grupo; não codificar as regras do grupo piloto como universais.
+- Regras configuráveis por grupo; não codificar regras do piloto como universais.
 - Integridade transacional acima de conveniência de interface.
 - Dinheiro representado em centavos inteiros; nunca usar ponto flutuante.
 - Histórico financeiro e de auditoria não deve ser apagado ou sobrescrito.
